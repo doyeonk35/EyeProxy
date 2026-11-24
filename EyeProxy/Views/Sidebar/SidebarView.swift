@@ -23,7 +23,7 @@ struct SidebarView: View {
                         if tree.pinned.isEmpty, tab.sidebarFilterText.isEmpty {
                             Text("도메인을 우클릭해 고정").foregroundStyle(.secondary)
                         }
-                        ForEach(tree.pinned) { domainRow($0, icon: "pin.fill") }
+                        ForEach(rows(tree.pinned, "pin", \.host)) { domainRow($0.node, icon: "pin.fill") }
                     } label: {
                         Label("Pinned", systemImage: "pin")
                     }
@@ -31,16 +31,17 @@ struct SidebarView: View {
                         if tree.groups.isEmpty, tab.sidebarFilterText.isEmpty {
                             Text("⇧⌘K로 그룹 만들기").foregroundStyle(.secondary)
                         }
-                        ForEach(tree.groups) { groupRow($0) }
+                        ForEach(rows(tree.groups, "group", \.id.uuidString)) { groupRow($0.node) }
                     } label: {
                         Label("Groups", systemImage: "square.stack")
                     }
                 }
                 if !tree.remoteDevices.isEmpty {
                     Section("Remote devices") {
-                        ForEach(tree.remoteDevices) { device in
+                        ForEach(rows(tree.remoteDevices, "device", \.address)) { row in
+                            let device = row.node
                             DisclosureGroup(isExpanded: expansion("device|\(device.address)")) {
-                                ForEach(device.hosts) { hostRow($0, icon: "globe", tag: .scope(FlowScope(device: device.address, host: $0.host))) }
+                                ForEach(rows(device.hosts, "device|\(device.address)", \.host)) { hostRow($0.node, icon: "globe", tag: .scope(FlowScope(device: device.address, host: $0.node.host))) }
                             } label: {
                                 Label(device.displayName, systemImage: icon(device.kind))
                                     .badge(device.count)
@@ -60,9 +61,10 @@ struct SidebarView: View {
                         .badge(tab.sidebarFlowCount)
                         .tag(SidebarItem.allFlows)
                     DisclosureGroup(isExpanded: expansion("apps")) {
-                        ForEach(tree.apps) { app in
+                        ForEach(rows(tree.apps, "app", \.groupKey)) { row in
+                            let app = row.node
                             DisclosureGroup(isExpanded: expansion("app|\(app.groupKey)", default: false)) {
-                                ForEach(app.hosts) { hostRow($0, icon: "globe", tag: .scope(FlowScope(device: SidebarTree.thisMac, process: app.groupKey, host: $0.host))) }
+                                ForEach(rows(app.hosts, "app|\(app.groupKey)", \.host)) { hostRow($0.node, icon: "globe", tag: .scope(FlowScope(device: SidebarTree.thisMac, process: app.groupKey, host: $0.node.host))) }
                             } label: {
                                 Label { Text(app.displayName) } icon: { AppIcon(path: app.path) }
                                     .badge(app.count)
@@ -82,7 +84,7 @@ struct SidebarView: View {
                             .help("이 Mac의 앱(프로세스)별 요청")
                     }
                     DisclosureGroup(isExpanded: expansion("domains")) {
-                        ForEach(tree.domains) { domainRow($0, icon: "globe") }
+                        ForEach(rows(tree.domains, "domain", \.host)) { domainRow($0.node, icon: "globe") }
                     } label: {
                         Label("Domains", systemImage: "globe")
                             .badge(tab.sidebarFlowCount)
@@ -108,6 +110,12 @@ struct SidebarView: View {
         .sheet(isPresented: $addingPin) { AddPinnedDomainSheet() }
     }
 
+    /// 사이드바 List(NSOutlineView)는 줄 id가 목록 전체에서 하나여야 한다. 같은 호스트가 기기·Domains·Pinned에 함께 나오므로
+    /// 섹션 접두어를 붙인다 — 겹치면 펼침이 먹지 않고 줄이 어긋나다가 AppKit 예외로 죽는다.
+    private func rows<N>(_ nodes: [N], _ prefix: String, _ key: KeyPath<N, String>) -> [SidebarRow<N>] {
+        nodes.map { SidebarRow(id: "\(prefix)|\($0[keyPath: key])", node: $0) }
+    }
+
     /// 거르는 중이면 맞는 줄이 보이게 모두 펼친다.
     private func expansion(_ key: String, default open: Bool = true) -> Binding<Bool> {
         Binding(
@@ -125,7 +133,8 @@ struct SidebarView: View {
                 get: { tab.expandedDomains.contains(node.host) },
                 set: { if $0 { tab.expandedDomains.insert(node.host) } else { tab.expandedDomains.remove(node.host) } }
             )) {
-                OutlineGroup(tab.pathTrees[node.host] ?? [], children: \.childNodes) { path in
+                OutlineGroup(KeyedPath.tree(tab.pathTrees[node.host] ?? [], host: node.host), children: \.children) { keyed in
+                    let path = keyed.node
                     Label("/" + path.segment, systemImage: path.children.isEmpty ? "doc" : "folder")
                         .badge(path.count)
                         .tag(SidebarItem.path(host: node.host, prefix: path.fullPath))
@@ -205,9 +214,22 @@ struct SidebarView: View {
     }
 }
 
-private extension PathNode {
+private struct SidebarRow<Node>: Identifiable {
+    let id: String
+    let node: Node
+}
+
+/// 경로 트리 줄. 여러 도메인을 펼치면 같은 경로(`/v1` 등)가 겹치므로 id에 호스트를 붙인다.
+private struct KeyedPath: Identifiable {
+    let id: String
+    let node: PathNode
     /// OutlineGroup용: 잎이면 nil(펼침 표시 없음).
-    var childNodes: [PathNode]? { children.isEmpty ? nil : children }
+    let children: [KeyedPath]?
+
+    static func tree(_ nodes: [PathNode], host: String) -> [KeyedPath] {
+        nodes.map { KeyedPath(id: "path|\(host)|\($0.fullPath)", node: $0,
+                              children: $0.children.isEmpty ? nil : tree($0.children, host: host)) }
+    }
 }
 
 /// 사이드바 `+`: Pinned에 도메인 하나 추가. URL을 붙여 넣으면 호스트만 쓴다.

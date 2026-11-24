@@ -82,6 +82,12 @@ public struct SidebarTree: Sendable {
     /// 경로 트리 깊이 상한. 그보다 깊은 경로는 마지막 마디에 합친다.
     public static let pathDepthLimit = 4
 
+    /// 사람이 읽는 이름순, 같으면 키로 결정적 순서.
+    private static func byName(_ n0: String, _ k0: String, _ n1: String, _ k1: String) -> Bool {
+        let c = n0.localizedStandardCompare(n1)
+        return c != .orderedSame ? c == .orderedAscending : k0 < k1
+    }
+
     public static func build(flows: [Flow], attribution: [FlowID: ProcessIdentity], devices: [Device], pinned: [String], runtimes: [String: String], groups: [HostGroup] = []) -> SidebarTree {
         let all = hostNodes(flows)
         let counts = Dictionary(uniqueKeysWithValues: all.map { ($0.host, $0.count) })
@@ -100,20 +106,18 @@ public struct SidebarTree: Sendable {
             let identity = attribution[flows[0].id]
             return AppNode(groupKey: key, displayName: identity?.displayName(runtimes: runtimes) ?? "기타", path: identity?.path, count: flows.count, hosts: hostNodes(flows))
         }
-        // ponytail: 동수면 groupKey로 결정적 순서. "기타"는 항상 마지막.
+        // 이름순(요청 수·최근 활동 순이 아님): 요청이 들어와도 펼침 줄이 자리를 바꾸지 않아야 macOS 목록이 줄을 잃지 않는다. "기타"는 항상 마지막.
         apps.sort {
             if ($0.groupKey == FlowFilter.unknownProcessKey) != ($1.groupKey == FlowFilter.unknownProcessKey) { return $1.groupKey == FlowFilter.unknownProcessKey }
-            return $0.count != $1.count ? $0.count > $1.count : $0.groupKey < $1.groupKey
+            return byName($0.displayName, $0.groupKey, $1.displayName, $1.groupKey)
         }
 
-        let remoteDevices = Dictionary(grouping: remote, by: \.clientAddress).map { address, flows -> (Date, DeviceNode) in
+        let remoteDevices = Dictionary(grouping: remote, by: \.clientAddress).map { address, flows -> DeviceNode in
             let known = devices.first { $0.address == address }
-            let node = DeviceNode(address: address, displayName: known?.displayName ?? (address.isEmpty ? "가져온 요청" : address),
-                                  kind: known?.kind ?? .unknown, count: flows.count, hosts: hostNodes(flows))
-            return (flows.map(\.startedAt).max() ?? .distantPast, node)
+            return DeviceNode(address: address, displayName: known?.displayName ?? (address.isEmpty ? "가져온 요청" : address),
+                              kind: known?.kind ?? .unknown, count: flows.count, hosts: hostNodes(flows))
         }
-        .sorted { $0.0 > $1.0 }
-        .map(\.1)
+        .sorted { byName($0.displayName, $0.address, $1.displayName, $1.address) }
 
         // = pathSegments가 비지 않음(배열을 만들지 않고).
         let withPaths = Set(flows.lazy.filter { $0.request.path.prefix { $0 != "?" && $0 != "#" }.contains { $0 != "/" } }.map(\.request.host))

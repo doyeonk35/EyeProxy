@@ -117,3 +117,15 @@ private func sample() -> (flows: [Flow], attribution: [FlowID: ProcessIdentity],
     #expect(t.filtered("example.org").groups.count == 1)
     #expect(t.filtered("zzz").groups.isEmpty)
 }
+
+/// 사이드바 줄은 요청이 들어와도 자리를 바꾸지 않는다 — 펼침 줄이 움직이면 macOS 목록이 줄을 잃는다.
+@Test func sidebarOrderDoesNotFollowActivity() {
+    let alpha = ProcessIdentity(pid: 3, path: "/Applications/Alpha.app/Contents/MacOS/Alpha")
+    let zeta = ProcessIdentity(pid: 4, path: "/Applications/Zeta.app/Contents/MacOS/Zeta")
+    let l1 = flow("127.0.0.1", "https://a.example.com/"), l2 = flow("127.0.0.1", "https://b.example.com/"), l3 = flow("127.0.0.1", "https://c.example.com/")
+    let r1 = flow("192.0.2.1", "https://a.example.com/"), r2 = flow("192.0.2.2", "https://b.example.com/"), r3 = flow("192.0.2.2", "https://c.example.com/")
+    let t = SidebarTree.build(flows: [l1, l2, l3, r1, r2, r3], attribution: [l1.id: alpha, l2.id: zeta, l3.id: zeta],
+                              devices: [], pinned: [], runtimes: [:])
+    #expect(t.remoteDevices.map(\.address) == ["192.0.2.1", "192.0.2.2"])
+    #expect(t.apps.map(\.displayName) == ["Alpha", "Zeta"])
+}
