@@ -30,6 +30,8 @@
         <string>_airplay._tcp</string>
         <string>_companion-link._tcp</string>
         <string>_googlecast._tcp</string>
+        <string>_remotepairing._tcp</string>
+        <string>_apple-mobdev2._tcp</string>
     </array>
     <key>SUFeedURL</key>
     <string>https://tving-prog.web.app/appcast.xml</string>
