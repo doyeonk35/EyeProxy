@@ -97,20 +97,23 @@ struct ProxyServerMITMTests {
         #expect(ProxyConnectionHandler.tlsFailureMessage(NIOSSLError.uncleanShutdown) == nil)
     }
 
-    @Test func upstreamCertificateFailureYields502() async throws {
+    /// 로컬 dev 서버(자체 서명·hosts로 루프백에 붙인 도메인)는 인증서를 검증하지 않는다.
+    @Test func loopbackUpstreamSkipsCertificateVerification() async throws {
         let ca = try CertificateAuthority.generate()
         let other = try CertificateAuthority.generate()
-        let origin = TestOrigin(tls: try other.leaf(for: "localhost")) { _ in FlowResponse(status: 200, reason: "OK", headers: [], body: Data()) }
+        let origin = TestOrigin(tls: try other.leaf(for: "dev.example")) { _ in FlowResponse(status: 200, reason: "OK", headers: [], body: Data("ok".utf8)) }
         let originPort = try await origin.start()
         let server = ProxyServer(configuration: .init(port: 0, sslPolicy: .init(patterns: ["localhost"]), upstreamTrustRootsDER: [ca.certificateDER]), certificateAuthority: ca, interceptors: .init())
         let port = try await server.start()
-        var it = server.events.makeAsyncIterator()
-        let (status, _, _) = try await fetchViaProxy("https://localhost:\(originPort)/", proxyPort: port, trustRootDER: ca.certificateDER)
-        #expect(status == 502)
-        _ = await it.next()
-        guard case .failed(_, let error, _) = await it.next() else { Issue.record("no failed"); return }
-        #expect(error.hasPrefix("업스트림 인증서 오류: "))
+        let (status, _, body) = try await fetchViaProxy("https://localhost:\(originPort)/", proxyPort: port, trustRootDER: ca.certificateDER)
+        #expect(status == 200 && body == Data("ok".utf8))
         await server.stop(); await origin.stop()
+    }
+
+    @Test func upstreamTLSLabelClassifiesCertificateErrors() {
+        #expect(ProxyServer.upstreamTLSLabel(NIOSSLExtraError.failedToValidateHostname) == "업스트림 인증서 오류")
+        #expect(ProxyServer.upstreamTLSLabel(NIOSSLError.handshakeFailed(.sslError([.eofDuringHandshake]))) == "업스트림 TLS 오류")
+        #expect(ProxyServer.upstreamTLSLabel(UpstreamClientError(description: "x")) == nil)
     }
 
     @Test func connectDecryptForcesMITMWithEmptySSLList() async throws {

@@ -212,7 +212,7 @@ public actor ProxyServer {
     static let droppedByRule = "규칙으로 연결 끊김"
 
     private static func badGateway(_ message: String) -> FlowResponse {
-        FlowResponse(status: 502, reason: "Bad Gateway", headers: [.init(name: "Content-Type", value: "text/plain")],
+        FlowResponse(status: 502, reason: "Bad Gateway", headers: [.init(name: "Content-Type", value: "text/plain; charset=utf-8")],
                      body: Data("Prog: upstream error: \(message)".utf8))
     }
 
@@ -222,7 +222,7 @@ public actor ProxyServer {
     }
 
     /// 업스트림 TLS 오류 분류. 체인 검증 실패는 CERTIFICATE_VERIFY_FAILED 핸드셰이크 실패로, 호스트명 불일치는 NIOSSLExtraError로 온다.
-    private static func upstreamTLSLabel(_ error: any Error) -> String? {
+    static func upstreamTLSLabel(_ error: any Error) -> String? {
         if (error as? NIOSSLExtraError) == .failedToValidateHostname { return "업스트림 인증서 오류" }
         if case NIOSSLError.handshakeFailed(let underlying) = error, "\(underlying)".contains("CERTIFICATE_VERIFY_FAILED") { return "업스트림 인증서 오류" }
         if error is NIOSSLError || error is NIOSSLExtraError || error is BoringSSLError { return "업스트림 TLS 오류" }

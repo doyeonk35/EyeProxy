@@ -16,11 +16,12 @@ struct LoopbackBlockedError: Error, CustomStringConvertible {
 /// 루프백이 아닌 클라이언트가 루프백 주소(127.0.0.0/8, ::1)에 연결된 업스트림을 쓰려 하면 차단.
 /// 연결된 peer 주소로 판단하므로 127.0.0.1로 풀리는 DNS 이름도 막힌다. 주소를 모르면 루프백이 아닌 것으로 본다.
 func shouldBlockUpstream(clientAddress: String?, peerAddress: String?) -> Bool {
-    func isLoopback(_ ip: String?) -> Bool {
-        guard let ip = ip?.lowercased() else { return false }
-        return ip.hasPrefix("127.") || ip == "::1" || ip.hasPrefix("::ffff:127.")
-    }
-    return !isLoopback(clientAddress) && isLoopback(peerAddress)
+    !isLoopbackAddress(clientAddress) && isLoopbackAddress(peerAddress)
+}
+
+func isLoopbackAddress(_ ip: String?) -> Bool {
+    guard let ip = ip?.lowercased() else { return false }
+    return ip.hasPrefix("127.") || ip == "::1" || ip.hasPrefix("::ffff:127.")
 }
 
 /// 1요청-1연결(`Connection: close`). 응답 본문은 전부 메모리에 버퍼링한다.
@@ -30,6 +31,8 @@ final class UpstreamClient: Sendable {
     private let timeout: TimeAmount
     /// trustRootsDER가 nil이면 시스템 신뢰. 생성 실패는 tls 요청 때 에러로 드러낸다.
     private let tlsContext: Result<NIOSSLContext, any Error>
+    /// 루프백 peer(이 Mac에서 띄운 dev 서버)용. 자체 서명·mkcert 인증서를 쓰므로 검증하지 않는다. 루프백은 네트워크 중간자가 없다.
+    private let loopbackTLSContext: Result<NIOSSLContext, any Error>
 
     init(group: EventLoopGroup, trustRootsDER: [[UInt8]]? = nil, timeout: TimeAmount = .seconds(30)) {
         self.group = group
@@ -41,40 +44,50 @@ final class UpstreamClient: Sendable {
             }
             return try NIOSSLContext(configuration: config)
         }
+        self.loopbackTLSContext = Result {
+            var config = TLSConfiguration.makeClientConfiguration()
+            config.certificateVerification = .none
+            return try NIOSSLContext(configuration: config)
+        }
     }
 
     /// 업스트림에서 `timeout` 동안 아무것도 오지 않거나(유휴) 호출 Task가 취소되면 업스트림 연결을 닫고 throw 한다.
     /// 루프백 peer는 `clientAddress`도 루프백일 때만 허용한다(`LoopbackBlockedError`).
     func send(_ request: FlowRequest, tls: Bool, clientAddress: String) async throws -> FlowResponse {
-        let sslContext = tls ? try tlsContext.get() : nil
         let loop = group.next()
         let promise = loop.makePromise(of: FlowResponse.self)
         let host = request.host
         let timeout = self.timeout
+        // 핸들러는 연결 뒤에 붙인다: TLS 검증 방식이 peer 주소(루프백 여부)에 달렸다.
         let channel: Channel
         do {
-            channel = try await ClientBootstrap(group: loop)
-                .channelInitializer { channel in
-                    channel.eventLoop.makeCompletedFuture {
-                        let ops = channel.pipeline.syncOperations
-                        if let sslContext {
-                            // SNI에는 IP를 넣을 수 없다.
-                            let isIP = (try? SocketAddress(ipAddress: host, port: 0)) != nil
-                            try ops.addHandler(NIOSSLClientHandler(context: sslContext, serverHostname: isIP ? nil : host))
-                        }
-                        try ops.addHTTPClientHandlers()
-                        try ops.addHandler(ResponseCollector(promise: promise, idleTimeout: timeout))
-                    }
-                }
-                .connect(host: host, port: request.port).get()
+            channel = try await ClientBootstrap(group: loop).connect(host: host, port: request.port).get()
         } catch {
             promise.fail(error)
             throw error
         }
-        if shouldBlockUpstream(clientAddress: clientAddress, peerAddress: channel.remoteAddress?.ipAddress) {
+        let peerAddress = channel.remoteAddress?.ipAddress
+        if shouldBlockUpstream(clientAddress: clientAddress, peerAddress: peerAddress) {
             promise.fail(LoopbackBlockedError())
             channel.close(promise: nil)
             throw LoopbackBlockedError()
+        }
+        do {
+            let sslContext = tls ? try (isLoopbackAddress(peerAddress) ? loopbackTLSContext : tlsContext).get() : nil
+            try await channel.eventLoop.submit {
+                let ops = channel.pipeline.syncOperations
+                if let sslContext {
+                    // SNI에는 IP를 넣을 수 없다.
+                    let isIP = (try? SocketAddress(ipAddress: host, port: 0)) != nil
+                    try ops.addHandler(NIOSSLClientHandler(context: sslContext, serverHostname: isIP ? nil : host))
+                }
+                try ops.addHTTPClientHandlers()
+                try ops.addHandler(ResponseCollector(promise: promise, idleTimeout: timeout))
+            }.get()
+        } catch {
+            promise.fail(error)
+            channel.close(promise: nil)
+            throw error
         }
         let isDefaultPort = (request.scheme == "http" && request.port == 80) || (request.scheme == "https" && request.port == 443)
         let hostName = host.contains(":") ? "[\(host)]" : host
@@ -117,9 +130,9 @@ private final class ResponseCollector: ChannelInboundHandler {
         self.idleTimeout = idleTimeout
     }
 
-    func channelActive(context: ChannelHandlerContext) {
+    /// 연결된 채널에 붙으므로 channelActive는 오지 않는다. 붙는 순간부터 유휴 시간을 잰다.
+    func handlerAdded(context: ChannelHandlerContext) {
         armDeadline(context: context)
-        context.fireChannelActive()
     }
 
     /// ponytail: 30초 유휴 제한(마지막 수신 기준, 총 시간 제한 없음). 느린 대용량 응답도 바이트가 오는 한 끊지 않는다.

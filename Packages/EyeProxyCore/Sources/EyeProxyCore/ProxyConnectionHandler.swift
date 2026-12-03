@@ -316,7 +316,7 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
     }
 
     private static func plain(_ status: Int, _ reason: String) -> FlowResponse {
-        FlowResponse(status: status, reason: reason, headers: [.init(name: "Content-Type", value: "text/plain")], body: Data(reason.utf8))
+        FlowResponse(status: status, reason: reason, headers: [.init(name: "Content-Type", value: "text/plain; charset=utf-8")], body: Data(reason.utf8))
     }
 
     private static let strippedRequestHeaders: Set<String> = ["proxy-connection", "proxy-authorization"]
