@@ -3,6 +3,45 @@
     <channel>
         <title>EyeProxy</title>
         <item>
+            <title>1.4.1</title>
+            <pubDate>Thu, 03 Dec 2026 10:04:53 +0900</pubDate>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>1.4.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<!doctype html><html><head><meta charset="utf-8"><style>
+:root { color-scheme: light dark; }
+body { font: 13px -apple-system, sans-serif; margin: 12px 16px; line-height: 1.45; }
+.release { font-size: 26px; font-weight: 700; margin: 4px 0 6px; padding-bottom: 8px; border-bottom: 1px solid #8884; }
+.release .v { color: #2f7cf6; }
+h2 { font-size: 17px; margin: 18px 0 6px; padding-bottom: 4px; border-bottom: 1px solid #8884; }
+h3 { font-size: 14px; margin: 14px 0 4px; }
+ul { margin: 4px 0; padding-left: 20px; }
+li { margin: 3px 0; }
+code { font: 12px ui-monospace, Menlo, monospace; background: #8882; padding: 0 3px; border-radius: 3px; }
+a { color: #2f7cf6; }
+</style></head><body>
+<div class="release">Release <span class="v">1.4.1</span> - 2026-12-03</div>
+<p>로컬 dev 서버 HTTPS 복호화와 사이드바·기기 이름을 고친 버전이다.</p>
+<h2>SSL Proxying</h2>
+<ul><li>
+이 Mac에서 띄운 서버(127.0.0.1·::1, hosts로 루프백에 붙인 도메인 포함)는 <b>인증서를 검증하지 않는다</b>. 자체 서명·mkcert 인증서를 쓰는 dev 서버를 SSL Proxying해도 <code>업스트림 인증서 오류</code>(handshake 실패)가 나지 않는다.
+</li><li>
+업스트림 오류 응답(502)의 한글이 깨지던 문제를 고쳤다.
+</li></ul>
+<h2>사이드바</h2>
+<ul><li>
+탭에서 사이드바 섹션이 접히지 않고 줄이 겹치던 문제를 고쳤다(같은 호스트가 기기·Domains·Pinned에 함께 나올 때).
+</li><li>
+기기·앱은 최근 활동 순 대신 <b>이름순</b>으로 정렬한다. 트래픽이 흐르는 동안 줄이 뒤섞이지 않는다.
+</li></ul>
+<h2>기기 이름</h2>
+<ul><li>
+이름을 광고하지 않는 Apple 기기는 Bonjour 호스트 이름으로 이름과 종류를 찾는다. AirPlay·Companion·Cast가 알린 이름이 있으면 그쪽이 우선한다.
+</li></ul>
+</body></html>]]></description>
+            <enclosure url="https://tving-prog.web.app/1.4.1/Prog-1.4.1.zip" length="9513110" type="application/octet-stream" sparkle:edSignature="sZvpEObYhATTDEpE3tkb9bRpRBjWkZo0ZED6Vo92z5JRBb3/yw19zv4EM1S2l8c8qK4+A9vO+7hVibuOjkLiAg=="/>
+        </item>
+        <item>
             <title>1.4.0</title>
             <pubDate>Fri, 13 Nov 2026 09:36:20 +0900</pubDate>
             <sparkle:version>10</sparkle:version>
