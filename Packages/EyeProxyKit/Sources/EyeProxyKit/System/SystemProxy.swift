@@ -302,7 +302,11 @@ public enum SystemProxyCommands {
 public final class SystemProxy: Sendable {
     private static let networksetup = "/usr/sbin/networksetup"
     private let backupURL: URL
-    public init(backupURL: URL) { self.backupURL = backupURL }
+    private let privileged: any PrivilegedRunner
+    public init(backupURL: URL, privileged: any PrivilegedRunner = OsascriptRunner()) {
+        self.backupURL = backupURL
+        self.privileged = privileged
+    }
 
     public func activeService() async throws -> String {
         let route = try await Shell.run("/sbin/route", ["-n", "get", "default"]).stdout
@@ -524,7 +528,7 @@ public final class SystemProxy: Sendable {
     }
 
     private func runScutilPrivileged(_ script: String) async throws {
-        do { _ = try await PrivilegedShell.run("\(Self.scutil) <<'EYEPROXY_EOF'\n\(script)\nEYEPROXY_EOF") }
+        do { try await privileged.scutil(script) }
         catch ShellError.privilegedFailed(let stderr) { throw SystemProxyError.commandFailed(stderr) }  // 취소 시 "User canceled. (-128)"
         catch { throw SystemProxyError.commandFailed(error.localizedDescription) }
     }
@@ -533,14 +537,12 @@ public final class SystemProxy: Sendable {
         (try? Data(contentsOf: backupURL)).flatMap { try? JSONDecoder().decode(SystemProxyBackup.self, from: $0) }
     }
 
-    /// 일반 권한으로 실행, 하나라도 실패하면 전체를 관리자 권한 스크립트로 1회 재시도.
+    /// 일반 권한으로 실행, 하나라도 실패하면 전체를 관리자 권한 경로(헬퍼 또는 osascript)로 1회 재시도.
     private func apply(_ cmds: [[String]]) async throws {
         var failed = false
         for c in cmds where try await Shell.run(Self.networksetup, c).status != 0 { failed = true; break }
         guard failed else { return }
-        let quote = { (s: String) in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let script = cmds.map { ([Self.networksetup] + $0).map(quote).joined(separator: " ") }.joined(separator: "; ")
-        do { _ = try await PrivilegedShell.run(script) }
+        do { try await privileged.networksetup(cmds) }
         catch ShellError.privilegedFailed(let stderr) { throw SystemProxyError.commandFailed(stderr) }  // 취소 시 "User canceled. (-128)"
         catch { throw SystemProxyError.commandFailed(error.localizedDescription) }
     }
