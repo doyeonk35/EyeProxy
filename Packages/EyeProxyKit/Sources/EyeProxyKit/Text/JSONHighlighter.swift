@@ -21,6 +21,44 @@ public enum JSONHighlighter {
     }
 }
 
+/// 웹·Slack·Notion에서 복사한 pretty JSON은 들여쓰기에 NBSP(U+00A0)·전각 공백 같은 JSON이 아닌 공백이 섞여
+/// 파서가 거부한다. 문자열 밖의 그런 공백을 ASCII 공백으로 바꾼다. UTF-16 길이가 그대로라 범위가 원문과 맞는다.
+public enum JSONText {
+    public static func normalizingWhitespace(_ s: String) -> String {
+        var u = Array(s.utf16)
+        var inString = false, i = 0
+        while i < u.count {
+            let c = u[i]
+            if inString {
+                if c == 0x5c { i += 1 } else if c == 0x22 { inString = false }
+            } else if c == 0x22 {
+                inString = true
+            } else if isForeignSpace(c) {
+                u[i] = 0x20
+            }
+            i += 1
+        }
+        return String(decoding: u, as: UTF16.self)
+    }
+
+    /// 올바른 JSON이면 그대로, 공백만 고쳐서 올바른 JSON이 되면 고친 것, 아니면 원본.
+    /// 그런 공백이 없으면(대부분의 응답) JSON을 파싱하지 않고 바로 돌려준다.
+    public static func repaired(_ data: Data) -> Data {
+        guard let text = String(data: data, encoding: .utf8), text.utf16.contains(where: isForeignSpace) else { return data }
+        let fixed = Data(normalizingWhitespace(text).utf8)
+        return fixed != data && !isJSON(data) && isJSON(fixed) ? fixed : data
+    }
+
+    static func isJSON(_ data: Data) -> Bool {
+        !data.isEmpty && (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil
+    }
+
+    private static func isForeignSpace(_ c: UInt16) -> Bool {
+        c == 0x00A0 || c == 0x1680 || (0x2000...0x200B).contains(c) || c == 0x2028 || c == 0x2029
+            || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF
+    }
+}
+
 /// Highlighter와 JSONTreeNode가 공유하는 토크나이저. 검증은 하지 않는다(BodyDecoder가 이미 검증).
 enum JSONScanner {
     enum Kind { case key, string, number, keyword, open, close, colon, comma }

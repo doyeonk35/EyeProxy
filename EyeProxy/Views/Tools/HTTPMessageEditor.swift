@@ -20,6 +20,12 @@ struct HTTPMessageEditor: View {
                 if !Self.hasStatusLine(message) {
                     Text("첫 줄은 상태줄이어야 합니다 (예: HTTP/1.1 200 OK)").foregroundStyle(.red)
                 }
+                Spacer()
+                Button("정렬하기") {
+                    let pretty = HTTPMessageFile.prettified(message, indent: model.settings.tabWidth)
+                    if pretty != message { message = pretty }
+                }
+                    .help("JSON 본문을 키 순서 그대로 들여씁니다. JSON이 아니면 바뀌지 않습니다.")
             }
             .font(.callout)
             CodeTextView(text: colored, wrap: model.settings.wrapLongLines, isEditable: true) { text in
@@ -81,7 +87,8 @@ struct HTTPMessageEditor: View {
         }
         if let sep {
             let start = sep.location + sep.length
-            let body = ns.substring(from: start)
+            // 저장·전송 때 HTTPMessageFile이 같은 공백을 고치므로 색도 고친 본문 기준으로 입힌다(UTF-16 길이 같음).
+            let body = JSONText.normalizingWhitespace(ns.substring(from: start))
             if !body.isEmpty, body.utf8.count <= jsonLimit,
                (try? JSONSerialization.jsonObject(with: Data(body.utf8), options: .fragmentsAllowed)) != nil {
                 for t in JSONHighlighter.tokens(body) {

@@ -102,3 +102,31 @@ private func tempDir() throws -> URL {
         #expect(throws: HTTPMessageFileError.badRequestLine) { try HTTPMessageFile.parseRequest(Data(bad.utf8), base: base) }
     }
 }
+
+/// 웹에서 복사한 pretty JSON: 들여쓰기에 NBSP·전각 공백. 문자열 안의 NBSP는 그대로 둔다.
+@Test func prettyJSONWithForeignSpacesIsRepaired() throws {
+    let body = "{\n\u{00A0}\u{00A0}\"a\":\u{3000}\"x\u{00A0}y\",\n\u{00A0}\u{00A0}\"b\": [1,\u{00A0}2]\n}"
+    let r = try HTTPMessageFile.parse(Data("HTTP/1.1 200 OK\nContent-Type: application/json\n\n\(body)".utf8), fileURLBase: nil)
+    #expect(String(decoding: r.body, as: UTF8.self) == "{\n  \"a\": \"x\u{00A0}y\",\n  \"b\": [1, 2]\n}")
+    #expect(r.header("Content-Length") == "\(r.body.count)")
+    #expect(JSONText.normalizingWhitespace(body).utf16.count == body.utf16.count)
+    // JSON이 아닌 본문은 건드리지 않는다.
+    let text = try HTTPMessageFile.parse(Data("HTTP/1.1 200 OK\nContent-Type: application/json\n\na\u{00A0}b".utf8), fileURLBase: nil)
+    #expect(text.body == Data("a\u{00A0}b".utf8))
+    // JSON이 아닌 Content-Type이면 고치지 않는다.
+    let plain = try HTTPMessageFile.parse(Data("HTTP/1.1 200 OK\nContent-Type: text/plain\n\n\(body)".utf8), fileURLBase: nil)
+    #expect(plain.body == Data(body.utf8))
+}
+
+@Test func prettifiedIndentsJSONBodyKeepingKeyOrder() {
+    let head = "HTTP/1.1 200 OK\nContent-Type: application/json\n\n"
+    #expect(HTTPMessageFile.prettified(head + #"{"z":1,"a":[true,{"b":"x y"}]}"#, indent: 2)
+            == head + "{\n  \"z\" : 1,\n  \"a\" : [\n    true,\n    {\n      \"b\" : \"x y\"\n    }\n  ]\n}")
+    // NBSP 들여쓰기도 정리해 들여쓴다.
+    #expect(HTTPMessageFile.prettified(head + "{\n\u{00A0}\"a\":1}", indent: 2) == head + "{\n  \"a\" : 1\n}")
+    // JSON이 아닌 Content-Type, 상한보다 큰 본문은 그대로.
+    let big = head + "[" + String(repeating: "1,", count: HTTPMessageFile.prettyLimit / 2) + "1]"
+    for same in [head + "not json", head, "HTTP/1.1 204 No Content", "HTTP/1.1 200 OK\nContent-Type: text/plain\n\n42\n", big] {
+        #expect(HTTPMessageFile.prettified(same, indent: 2) == same)
+    }
+}

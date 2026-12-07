@@ -283,7 +283,7 @@ struct MapLocalEditor: View {
         baseline = r
         inTree = existing != nil
         if let prefilled = model.editorMessages.removeValue(forKey: ruleID) {
-            message = prefilled
+            message = pretty(prefilled)
             messageDirty = true
         } else if let path = r.localFile?.path {
             if let text = MapLocalMessage.editableText(path, dir) { message = text } else { external = MapLocalMessage.preview(path) }
@@ -293,6 +293,10 @@ struct MapLocalEditor: View {
             messageDirty = false
         }
     }
+
+    /// 새로 채우는 메시지(받은 응답·변환한 파일)는 JSON 본문을 들여써서 보인다. 이미 저장된 파일은 파일 그대로 보이고
+    /// (저장됨 표시가 파일과 맞도록) 정렬하기 버튼으로 들여쓴다.
+    private func pretty(_ text: String) -> String { HTTPMessageFile.prettified(text, indent: model.settings.tabWidth) }
 
     private func selectFile() {
         guard let url = MapLocalMessage.pick(directory: false) else { return }
@@ -314,7 +318,7 @@ struct MapLocalEditor: View {
             return
         }
         external = nil
-        message = text
+        message = pretty(text)
         messageDirty = true
         // 원본(바깥 파일·폴더 안 바이너리)은 덮어쓰지 않는다. 저장하면 폴더 안에 새 파일을 만들어 가리킨다.
         rule?.localFile = nil

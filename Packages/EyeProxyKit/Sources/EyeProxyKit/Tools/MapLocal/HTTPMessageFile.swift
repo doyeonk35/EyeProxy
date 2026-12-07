@@ -61,6 +61,9 @@ public enum HTTPMessageFile {
             body = content
         }
 
+        if isJSONType(headers.first { $0.name.caseInsensitiveCompare("Content-Type") == .orderedSame }?.value) {
+            body = JSONText.repaired(body)
+        }
         let length = "\(body.count)"
         var rewritten = false
         for i in headers.indices where headers[i].name.caseInsensitiveCompare("Content-Length") == .orderedSame {
@@ -69,6 +72,30 @@ public enum HTTPMessageFile {
         }
         if !rewritten { headers.append(HTTPHeader(name: "Content-Length", value: length)) }
         return FlowResponse(status: status, reason: reason, headers: headers, body: body)
+    }
+
+    /// 편집기용: Content-Type이 JSON이고 본문이 JSON이면 키 순서를 지킨 채 들여쓴다(응답 Pretty 탭과 같은 정렬).
+    /// 아니면 그대로. 메인 스레드에서 부르므로 `prettyLimit`보다 큰 본문은 건드리지 않는다.
+    public static func prettified(_ message: String, indent: Int) -> String {
+        let ns = message as NSString
+        guard let sep = [ns.range(of: "\r\n\r\n"), ns.range(of: "\n\n")].filter({ $0.location != NSNotFound })
+            .min(by: { $0.location < $1.location }) else { return message }
+        let start = sep.location + sep.length
+        let contentType = split(Data(ns.substring(to: start).utf8)).lines.dropFirst()
+            .first { $0.lowercased().hasPrefix("content-type:") }.map { String($0.drop { $0 != ":" }.dropFirst()) }
+        let body = JSONText.normalizingWhitespace(ns.substring(from: start))
+        guard isJSONType(contentType), body.utf8.count <= prettyLimit,
+              let pretty = BodyDecoder.json(body: Data(body.utf8), headers: [], indent: indent) else { return message }
+        return ns.substring(to: start) + pretty
+    }
+
+    /// ponytail: 1 MB 상한. 더 큰 JSON을 편집기에서 정렬해야 하면 백그라운드 정렬로 바꾼다.
+    public static let prettyLimit = 1_000_000
+
+    /// `application/json`·`*+json`(BodyDecoder와 같은 기준).
+    static func isJSONType(_ contentType: String?) -> Bool {
+        let type = (contentType ?? "").split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+        return type == "application/json" || type.hasSuffix("+json")
     }
 
     public static func serialize(_ response: FlowResponse) -> Data {
