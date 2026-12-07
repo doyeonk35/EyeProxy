@@ -81,7 +81,17 @@ xattr -cr "${APP_PATH}"
 find "${APP_PATH}" -name '._*' -delete
 log "코드 재서명 (Developer ID + Hardened Runtime)..."
 codesign --deep --force --sign "Developer ID Application: Tving Co.,Ltd (635U6G6DF4)" --timestamp --options runtime "${APP_PATH}"
+# 헬퍼 도구: 식별자가 앱의 서명 요건(HelperIdentity.helperRequirement)과 맞아야 앱이 연결한다.
+HELPER_PATH="${APP_PATH}/Contents/MacOS/ProgHelper"
+[ -f "$HELPER_PATH" ] || err "헬퍼 도구가 없습니다: ${HELPER_PATH}"
+[ -f "${APP_PATH}/Contents/Library/LaunchDaemons/com.tv.eyeproxy.helper.plist" ] || err "헬퍼 launchd plist가 없습니다."
+codesign --force --sign "Developer ID Application: Tving Co.,Ltd (635U6G6DF4)" --timestamp --options runtime --identifier com.tv.eyeproxy.helper "$HELPER_PATH"
 codesign --force --sign "Developer ID Application: Tving Co.,Ltd (635U6G6DF4)" --timestamp --options runtime --entitlements "${PROJECT_DIR}/EyeProxy/EyeProxy.release.entitlements" "${APP_PATH}"
+# 서로의 서명 요건(HelperIdentity.clientRequirement / helperRequirement)에 맞아야 헬퍼 연결이 된다.
+codesign -v -R='anchor apple generic and identifier "com.tv.eyeproxy.helper" and certificate leaf[subject.OU] = "635U6G6DF4" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$HELPER_PATH" \
+    || err "헬퍼 서명이 앱의 요건과 맞지 않습니다."
+codesign -v -R='anchor apple generic and identifier "com.tv.eyeproxy" and certificate leaf[subject.OU] = "635U6G6DF4" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "${APP_PATH}" \
+    || err "앱 서명이 헬퍼의 요건과 맞지 않습니다."
 log "Notarization 제출..."
 ditto -c -k --norsrc --keepParent "${APP_PATH}" "${RELEASE_DIR}/${ZIP_NAME}.tmp"
 xcrun notarytool submit "${RELEASE_DIR}/${ZIP_NAME}.tmp" --keychain-profile "notarytool" --wait
