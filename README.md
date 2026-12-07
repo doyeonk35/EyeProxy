@@ -17,6 +17,8 @@ macOS용 MITM 디버깅 프록시 (Proxyman류). Mac·시뮬레이터·Apple TV�
 1. 처음 켜면 루트 CA가 자동 생성된다.
 2. 메뉴 **Certificate ▸ Install Certificate on this Mac…** → 확인 → 관리자 인증 → 로그인 키체인에 추가되고 SSL 신뢰가 설정된다. Certificate 창(⌘D) › 이 Mac의 **Mac에 CA 설치**와 같다.
 3. Certificate 창 › 이 Mac의 **이 Mac 캡처**(메뉴 Tools ▸ Proxy Settings ▸ Override macOS Proxy, 상태 막대 메뉴 macOS Proxy Overridden도 같은 스위치)를 켜면 활성 네트워크 서비스의 HTTP·HTTPS 프록시가 `127.0.0.1:9090`으로 설정된다. 끄거나 종료하면 원래대로 복원된다.
+   - 켜고 끌 때마다 관리자 비밀번호를 묻는다. 설정 › Advanced › **Helper Tool ▸ Install**로 헬퍼 도구를 설치하고 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 Prog를 허용하면(관리자 인증 1회) 그 뒤로는 묻지 않는다. VPN이 기본 네트워크일 때 VPN 쪽 프록시를 고치는 것도 헬퍼가 한다.
+   - 헬퍼(`Contents/MacOS/ProgHelper`, launchd 데몬 `com.tv.eyeproxy.helper`)는 root로 돌지만 같은 팀이 서명한 Prog만 붙을 수 있고, 프록시 주소·켜고 끄기·바이패스(`networksetup`)와 VPN State Proxies 키(`scutil`) 밖의 명령은 거절한다. 헬퍼가 꺼져 있거나 닿지 않으면 예전처럼 비밀번호를 묻는다. 지우려면 같은 자리의 **Uninstall**.
 4. 기록은 툴바 버튼(⌘R)으로 켜고 끈다. 버튼은 누르면 할 일을 보여 준다 — 기록 중이면 ⏸(누르면 멈춤), 멈춰 있으면 ▶(누르면 기록). 실행 때 기록을 켤지는 설정 General ▸ Auto Start Recording Traffic at Launch(기본 켬).
 
 ## 기기 연결

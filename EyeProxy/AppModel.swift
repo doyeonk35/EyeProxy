@@ -76,7 +76,8 @@ final class AppModel {
     @ObservationIgnored var setAutomaticUpdateChecks: @MainActor (Bool) -> Void = { _ in }
 
     // 온보딩(기기 윈도우)
-    @ObservationIgnored let systemProxy = SystemProxy(backupURL: supportDirectory.appending(path: "system-proxy-backup.json"))
+    @ObservationIgnored let systemProxy = SystemProxy(backupURL: supportDirectory.appending(path: "system-proxy-backup.json"),
+                                                      privileged: HelperOrOsascriptRunner())
     private(set) var macCaptureEnabled = false
     private(set) var macCaptureBusy = false
     private(set) var macCAInstalled = false

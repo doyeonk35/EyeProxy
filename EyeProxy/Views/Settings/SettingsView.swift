@@ -1,4 +1,5 @@
 import EyeProxyKit
+import ServiceManagement
 import SwiftUI
 
 /// Proxyman 설정 탭 순서(스펙 §11). Privacy·GitHub·Platform은 Prog에 기능이 없어 뺀다.
@@ -188,6 +189,7 @@ private struct AdvancedSettings: View {
         @Bindable var model = model
         @Bindable var settings = model.settings
         Form {
+            HelperToolSection()
             Section {
                 Toggle("Restore to previous HTTP/HTTPS Proxy when Prog is closed", isOn: .constant(true))
                     .disabled(true)
@@ -215,6 +217,76 @@ private struct AdvancedSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Advanced ▸ Helper Tool: 설치하면 macOS 프록시를 켜고 끌 때 관리자 비밀번호를 묻지 않는다.
+private struct HelperToolSection: View {
+    @State private var status = HelperTool.service.status
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            LabeledContent("Helper Tool") {
+                HStack(spacing: 8) {
+                    Text(statusText).foregroundStyle(status == .enabled ? .green : .secondary)
+                    switch status {
+                    case .enabled:
+                        Button("Uninstall", action: uninstall)
+                    case .requiresApproval:
+                        Button("시스템 설정 열기") { SMAppService.openSystemSettingsLoginItems() }
+                        Button("Uninstall", action: uninstall)
+                    default:
+                        Button("Install", action: install)
+                    }
+                }
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+        } footer: {
+            Text("설치하면 macOS 프록시를 켜고 끌 때 관리자 비밀번호를 묻지 않습니다. 설치 뒤 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 Prog를 허용하세요(관리자 인증 1회).")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private var statusText: String {
+        switch status {
+        case .enabled: String(localized: "설치됨")
+        case .requiresApproval: String(localized: "승인 필요")
+        case .notFound: String(localized: "앱 번들에 헬퍼가 없음")
+        default: String(localized: "설치 안 됨")
+        }
+    }
+
+    private func refresh() { status = HelperTool.service.status }
+
+    private func install() {
+        do {
+            try HelperTool.service.register()
+            error = nil
+            refresh()
+        } catch {
+            refresh()
+            // 처음 등록할 때는 승인 대기로 등록되면서 오류(Operation not permitted)가 나기도 한다 — 실패가 아니다.
+            if status != .requiresApproval {
+                self.error = String(localized: "설치하지 못했습니다: \(error.localizedDescription)")
+            }
+        }
+        // 처음 등록하면 사용자가 로그인 항목에서 허용해야 켜진다.
+        if status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
+
+    private func uninstall() {
+        Task {
+            do {
+                try await HelperTool.service.unregister()
+                error = nil
+            } catch {
+                self.error = String(localized: "제거하지 못했습니다: \(error.localizedDescription)")
+            }
+            refresh()
+        }
     }
 }
 
