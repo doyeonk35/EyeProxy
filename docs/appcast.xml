@@ -3,6 +3,41 @@
     <channel>
         <title>EyeProxy</title>
         <item>
+            <title>1.5.0</title>
+            <pubDate>Mon, 07 Dec 2026 16:29:37 +0900</pubDate>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<!doctype html><html><head><meta charset="utf-8"><style>
+:root { color-scheme: light dark; }
+body { font: 13px -apple-system, sans-serif; margin: 12px 16px; line-height: 1.45; }
+.release { font-size: 26px; font-weight: 700; margin: 4px 0 6px; padding-bottom: 8px; border-bottom: 1px solid #8884; }
+.release .v { color: #2f7cf6; }
+h2 { font-size: 17px; margin: 18px 0 6px; padding-bottom: 4px; border-bottom: 1px solid #8884; }
+h3 { font-size: 14px; margin: 14px 0 4px; }
+ul { margin: 4px 0; padding-left: 20px; }
+li { margin: 3px 0; }
+code { font: 12px ui-monospace, Menlo, monospace; background: #8882; padding: 0 3px; border-radius: 3px; }
+a { color: #2f7cf6; }
+</style></head><body>
+<div class="release">Release <span class="v">1.5.0</span> - 2026-12-07</div>
+<p>macOS 프록시를 켜고 끌 때 비밀번호를 묻지 않게 하는 헬퍼 도구와 Map Local 편집기 개선이 들어간 버전이다.</p>
+<h2>헬퍼 도구</h2>
+<ul><li>
+설정 › Advanced › <b>Helper Tool ▸ Install</b>로 헬퍼 도구를 설치하고 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 Prog를 허용하면(관리자 인증 1회), 그 뒤로는 <b>Override macOS Proxy를 켜고 끌 때 관리자 비밀번호를 묻지 않는다</b>. VPN이 기본 네트워크일 때 VPN 쪽 프록시를 고치는 것도 헬퍼가 한다.
+</li><li>
+헬퍼는 같은 팀이 서명한 Prog만 붙을 수 있고, 프록시 설정 밖의 명령은 거절한다. 설치하지 않았거나 헬퍼에 닿지 않으면 예전처럼 비밀번호를 묻는다. 지우려면 같은 자리의 <b>Uninstall</b>.
+</li></ul>
+<h2>Map Local</h2>
+<ul><li>
+줄바꿈·들여쓰기된(pretty) JSON을 붙여 넣어도 JSON으로 인식한다. 편집기 색이 입혀지고 응답으로도 제대로 나간다.
+</li><li>
+편집기의 <b>HTTP 메시지 형식</b> 옆 <b>정렬하기</b> 버튼으로 본문 JSON을 보기 좋게 정렬한다.
+</li></ul>
+</body></html>]]></description>
+            <enclosure url="https://tving-prog.web.app/1.5.0/Prog-1.5.0.zip" length="9575320" type="application/octet-stream" sparkle:edSignature="Sp+nAd04J23PWT9jpSJpbDuB+OsDATlBSMg7tllifC+AObtvPfqXq5FT5809x5FBU/0lrGpnANW4uzvO9g8dAw=="/>
+        </item>
+        <item>
             <title>1.4.1</title>
             <pubDate>Thu, 03 Dec 2026 10:04:53 +0900</pubDate>
             <sparkle:version>11</sparkle:version>
